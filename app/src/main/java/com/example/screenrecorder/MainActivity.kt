@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -27,6 +28,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -71,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable private fun RecorderApp() {
         var tab by remember { mutableIntStateOf(0) }
-        MaterialTheme(colorScheme = lightColorScheme()) { Scaffold(bottomBar = { NavigationBar { NavigationBarItem(tab == 0, { tab = 0 }, icon = { Text("●") }, label = { Text("Record") }); NavigationBarItem(tab == 1, { tab = 1 }, icon = { Text("▣") }, label = { Text("Recordings") }) } }) { padding -> Box(Modifier.padding(padding).fillMaxSize()) { if (tab == 0) RecordScreen() else RecordingsScreen() } } }
+        MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF5E4BA8), secondary = Color(0xFF4D638F), tertiary = Color(0xFF8C4A60))) { Scaffold(bottomBar = { NavigationBar { NavigationBarItem(tab == 0, { tab = 0 }, icon = { Text("●") }, label = { Text("Record") }); NavigationBarItem(tab == 1, { tab = 1 }, icon = { Text("▣") }, label = { Text("Library") }) } }) { padding -> Box(Modifier.padding(padding).fillMaxSize()) { if (tab == 0) ModernRecordScreen() else ModernRecordingsScreen() } } }
     }
 
     @Composable private fun RecordScreen() {
@@ -92,6 +94,28 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().padding(20.dp)) { Text("Recordings", style = MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(16.dp)); if (items.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No recordings yet") } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(items, key = { it.uri }) { item -> RecordingRow(item) } } }
     }
     @Composable private fun RecordingRow(item: Recording) { Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(item.name, maxLines = 1); Text("${formatDuration(item.duration / 1000)}  •  ${item.size / 1024 / 1024} MB", style = MaterialTheme.typography.bodySmall) }; TextButton({ startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }) { Text("Play") }; TextButton({ download(item) }) { Text("Download") }; TextButton({ share(item.uri) }) { Text("Share") }; TextButton({ contentResolver.delete(item.uri, null, null) }) { Text("Delete") } } } }
+    @Composable private fun ModernRecordScreen() {
+        var quality by remember { mutableIntStateOf(720) }; var microphone by remember { mutableStateOf(false) }; var showSettings by remember { mutableStateOf(false) }
+        val elapsed by produceState(0L, running, startedAt) { while (running) { value = (System.currentTimeMillis() - startedAt) / 1000; delay(1000) } }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Screen Recorder", style = MaterialTheme.typography.headlineSmall); Text("Simple, private screen capture", color = MaterialTheme.colorScheme.onSurfaceVariant) }; AssistChip(onClick = { showSettings = true }, enabled = !running && countdown == 0, label = { Text("Settings") }) }
+            Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = if (running) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) { Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(if (running) "RECORDING" else if (countdown > 0) "GET READY" else "READY", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(8.dp)); Text(if (running) formatDuration(elapsed) else if (countdown > 0) countdown.toString() else "00:00:00", style = MaterialTheme.typography.displayMedium); Spacer(Modifier.height(8.dp)); Text(if (running) "Your screen is being captured" else if (countdown > 0) "Recording starts in a moment" else "Capture your screen in MP4") } }
+            Spacer(Modifier.height(20.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { AssistChip(onClick = { showSettings = true }, enabled = !running && countdown == 0, label = { Text("${quality}p · 30 FPS") }); AssistChip(onClick = { showSettings = true }, enabled = !running && countdown == 0, label = { Text(if (microphone) "Mic on" else "Mic off") }) }
+            Spacer(Modifier.height(24.dp)); Button(onClick = { if (running) stopRecording() else if (countdown == 0) beginRecording(quality, microphone) }, enabled = countdown == 0, modifier = Modifier.fillMaxWidth().height(56.dp), shape = MaterialTheme.shapes.large) { Text(if (running) "Stop recording" else "Start recording", style = MaterialTheme.typography.titleMedium) }; Spacer(Modifier.height(12.dp)); Text(if (running) "Stop from the floating control anytime" else "No account or internet connection required", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (showSettings) AlertDialog(onDismissRequest = { showSettings = false }, title = { Text("Recording settings") }, text = { Column { Text("Resolution"); Row { FilterChip(quality == 720, { quality = 720 }, { Text("720p") }); Spacer(Modifier.width(8.dp)); FilterChip(quality == 1080, { quality = 1080 }, { Text("1080p") }) }; Spacer(Modifier.height(16.dp)); Row(verticalAlignment = Alignment.CenterVertically) { Text("Microphone", Modifier.weight(1f)); Switch(microphone, { microphone = it }) } } }, confirmButton = { TextButton({ showSettings = false }) { Text("Done") } })
+    }
+
+    @Composable private fun ModernRecordingsScreen() {
+        var items by remember { mutableStateOf(loadRecordings()) }; LaunchedEffect(Unit) { while (true) { items = loadRecordings(); delay(1500) } }
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Your library", style = MaterialTheme.typography.headlineSmall); Text("Saved in Movies/ScreenRecorder", color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text("${items.size}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }; Spacer(Modifier.height(16.dp)); if (items.isEmpty()) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("No recordings yet", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp)); Text("Start a recording and it will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) } } else LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) { items(items, key = { it.uri }) { item -> ModernRecordingRow(item) } } }
+    }
+
+    @Composable private fun ModernRecordingRow(item: Recording) { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text(item.name, maxLines = 1, style = MaterialTheme.typography.titleMedium); Text("${formatDuration(item.duration / 1000)}  ·  ${formatSize(item.size)}", color = MaterialTheme.colorScheme.onSurfaceVariant); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) { TextButton({ startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }) { Text("Play") }; TextButton({ download(item) }) { Text("Download") }; TextButton({ share(item.uri) }) { Text("Share") }; TextButton({ contentResolver.delete(item.uri, null, null) }) { Text("Delete") } } } }
+    }
+
+    private fun formatSize(bytes: Long): String = if (bytes < 1024 * 1024) "${maxOf(1, bytes / 1024)} KB" else "${bytes / 1024 / 1024} MB"
+
     private fun share(uri: Uri) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share recording")) }
     private fun download(item: Recording) { Thread { try { val values = android.content.ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, item.name); put(MediaStore.Downloads.MIME_TYPE, "video/mp4"); put(MediaStore.Downloads.RELATIVE_PATH, "Download/ScreenRecorder"); put(MediaStore.Downloads.IS_PENDING, 1) }; val uri = contentResolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: error("Could not create download"); contentResolver.openInputStream(item.uri).use { input -> contentResolver.openOutputStream(uri).use { output -> requireNotNull(input); requireNotNull(output); input.copyTo(output) } }; contentResolver.update(uri, android.content.ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null); runOnUiThread { Toast.makeText(this, "Saved to Download/ScreenRecorder", Toast.LENGTH_SHORT).show() } } catch (_: Exception) { runOnUiThread { Toast.makeText(this, "Download failed", Toast.LENGTH_SHORT).show() } } }.start() }
     private fun captureSize(quality: Int): Pair<Int, Int> {

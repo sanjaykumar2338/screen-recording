@@ -1,0 +1,117 @@
+package com.example.screenrecorder
+
+import android.Manifest
+import android.app.Activity
+import android.content.*
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Bundle
+import android.content.ContentUris
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.DisplayMetrics
+import android.widget.Toast
+import java.io.IOException
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
+import java.util.Locale
+
+data class Recording(val uri: Uri, val name: String, val duration: Long, val size: Long)
+
+class MainActivity : ComponentActivity() {
+    private var pendingMic = false
+    private var pendingQuality = 720
+    private var waitingForOverlayPermission = false
+    private var countdown by mutableIntStateOf(0)
+    private var running by mutableStateOf(false)
+    private var startedAt by mutableLongStateOf(0L)
+    private val stateReceiver = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { running = i?.getBooleanExtra(ScreenRecorderService.EXTRA_RUNNING, false) == true; startedAt = i?.getLongExtra(ScreenRecorderService.EXTRA_STARTED_AT, 0L) ?: 0L } }
+
+    private val captureLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val intent = Intent(this, ScreenRecorderService::class.java).apply {
+                action = ScreenRecorderService.ACTION_START; putExtra(ScreenRecorderService.EXTRA_RESULT_CODE, result.resultCode); putExtra(ScreenRecorderService.EXTRA_RESULT_DATA, result.data)
+                val size = captureSize(pendingQuality)
+                putExtra(ScreenRecorderService.EXTRA_WIDTH, size.first); putExtra(ScreenRecorderService.EXTRA_HEIGHT, size.second); putExtra(ScreenRecorderService.EXTRA_MIC, pendingMic)
+            }
+            countdown = 3
+            lifecycleScope.launch {
+                repeat(3) { value -> countdown = 3 - value; delay(1000) }
+                countdown = 0
+                ContextCompat.startForegroundService(this@MainActivity, intent)
+            }
+        }
+    }
+    private val micLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted || !pendingMic) requestCapture() }
+
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); registerReceiver(stateReceiver, IntentFilter(ScreenRecorderService.ACTION_STATE), RECEIVER_NOT_EXPORTED); setContent { RecorderApp() } }
+    override fun onResume() { super.onResume(); if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) { waitingForOverlayPermission = false; requestCapture() } }
+    override fun onDestroy() { unregisterReceiver(stateReceiver); super.onDestroy() }
+
+    private fun requestCapture() { if (!Settings.canDrawOverlays(this)) { waitingForOverlayPermission = true; startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))); return }; val manager = getSystemService(MediaProjectionManager::class.java); captureLauncher.launch(manager.createScreenCaptureIntent()) }
+    private fun beginRecording(quality: Int, microphone: Boolean) { pendingQuality = quality; pendingMic = microphone; if (microphone && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) micLauncher.launch(Manifest.permission.RECORD_AUDIO) else requestCapture() }
+    private fun stopRecording() { startService(Intent(this, ScreenRecorderService::class.java).setAction(ScreenRecorderService.ACTION_STOP)) }
+
+    @Composable private fun RecorderApp() {
+        var tab by remember { mutableIntStateOf(0) }
+        MaterialTheme(colorScheme = lightColorScheme()) { Scaffold(bottomBar = { NavigationBar { NavigationBarItem(tab == 0, { tab = 0 }, icon = { Text("●") }, label = { Text("Record") }); NavigationBarItem(tab == 1, { tab = 1 }, icon = { Text("▣") }, label = { Text("Recordings") }) } }) { padding -> Box(Modifier.padding(padding).fillMaxSize()) { if (tab == 0) RecordScreen() else RecordingsScreen() } } }
+    }
+
+    @Composable private fun RecordScreen() {
+        var quality by remember { mutableIntStateOf(720) }; var microphone by remember { mutableStateOf(false) }; var showSettings by remember { mutableStateOf(false) }
+        val elapsed by produceState(0L, running, startedAt) { while (running) { value = (System.currentTimeMillis() - startedAt) / 1000; delay(1000) } }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(28.dp)); Text("Screen Recorder", style = MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(52.dp))
+            Text(if (running) formatDuration(elapsed) else if (countdown > 0) countdown.toString() else "Ready", style = MaterialTheme.typography.displaySmall)
+            Spacer(Modifier.height(36.dp)); Text(if (running) "Recording your screen" else if (countdown > 0) "Get ready…" else "Capture your screen in MP4", style = MaterialTheme.typography.bodyLarge)
+            Spacer(Modifier.weight(1f)); OutlinedButton(onClick = { showSettings = true }, enabled = !running && countdown == 0) { Text("Quality: ${quality}p  •  Mic: ${if (microphone) "On" else "Off"}") }; Spacer(Modifier.height(16.dp))
+            Button(onClick = { if (running) stopRecording() else if (countdown == 0) beginRecording(quality, microphone) }, enabled = countdown == 0, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text(if (running) "Stop recording" else "Start recording") }; Spacer(Modifier.height(24.dp))
+        }
+        if (showSettings) AlertDialog(onDismissRequest = { showSettings = false }, title = { Text("Recording settings") }, text = { Column { Text("Resolution"); Row { FilterChip(quality == 720, { quality = 720 }, { Text("720p") }); Spacer(Modifier.width(8.dp)); FilterChip(quality == 1080, { quality = 1080 }, { Text("1080p") }) }; Spacer(Modifier.height(16.dp)); Row(verticalAlignment = Alignment.CenterVertically) { Text("Microphone", Modifier.weight(1f)); Switch(microphone, { microphone = it }) } } }, confirmButton = { TextButton({ showSettings = false }) { Text("Done") } })
+    }
+
+    @Composable private fun RecordingsScreen() {
+        var items by remember { mutableStateOf(loadRecordings()) }; LaunchedEffect(Unit) { while (true) { items = loadRecordings(); delay(1500) } }
+        Column(Modifier.fillMaxSize().padding(20.dp)) { Text("Recordings", style = MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(16.dp)); if (items.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No recordings yet") } else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(items, key = { it.uri }) { item -> RecordingRow(item) } } }
+    }
+    @Composable private fun RecordingRow(item: Recording) { Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(item.name, maxLines = 1); Text("${formatDuration(item.duration / 1000)}  •  ${item.size / 1024 / 1024} MB", style = MaterialTheme.typography.bodySmall) }; TextButton({ startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }) { Text("Play") }; TextButton({ download(item) }) { Text("Download") }; TextButton({ share(item.uri) }) { Text("Share") }; TextButton({ contentResolver.delete(item.uri, null, null) }) { Text("Delete") } } } }
+    private fun share(uri: Uri) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share recording")) }
+    private fun download(item: Recording) { Thread { try { val values = android.content.ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, item.name); put(MediaStore.Downloads.MIME_TYPE, "video/mp4"); put(MediaStore.Downloads.RELATIVE_PATH, "Download/ScreenRecorder"); put(MediaStore.Downloads.IS_PENDING, 1) }; val uri = contentResolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: error("Could not create download"); contentResolver.openInputStream(item.uri).use { input -> contentResolver.openOutputStream(uri).use { output -> requireNotNull(input); requireNotNull(output); input.copyTo(output) } }; contentResolver.update(uri, android.content.ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null); runOnUiThread { Toast.makeText(this, "Saved to Download/ScreenRecorder", Toast.LENGTH_SHORT).show() } } catch (_: Exception) { runOnUiThread { Toast.makeText(this, "Download failed", Toast.LENGTH_SHORT).show() } } }.start() }
+    private fun captureSize(quality: Int): Pair<Int, Int> {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        val display = windowManager.defaultDisplay
+        @Suppress("DEPRECATION")
+        display.getRealMetrics(metrics)
+        val nativeWidth = metrics.widthPixels
+        val nativeHeight = metrics.heightPixels
+        val portrait = nativeHeight >= nativeWidth
+        val nativeShort = minOf(nativeWidth, nativeHeight)
+        val nativeLong = maxOf(nativeWidth, nativeHeight)
+        val requestedShort = if (quality == 1080) 1080 else 720
+        // Preserve the real display aspect ratio. Never upscale a lower-resolution panel.
+        val scale = minOf(1f, requestedShort.toFloat() / nativeShort.toFloat())
+        val short = (nativeShort * scale).toInt().coerceAtLeast(2).let { if (it % 2 == 0) it else it - 1 }
+        val long = (nativeLong * scale).toInt().coerceAtLeast(2).let { if (it % 2 == 0) it else it - 1 }
+        return if (portrait) short to long else long to short
+    }
+    private fun loadRecordings(): List<Recording> { val result = mutableListOf<Recording>(); val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY); val projection = arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.RELATIVE_PATH, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE); contentResolver.query(collection, projection, null, null, "${MediaStore.Video.Media.DATE_ADDED} DESC")?.use { c -> val id = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID); val path = c.getColumnIndexOrThrow(MediaStore.Video.Media.RELATIVE_PATH); while (c.moveToNext()) { val relativePath = c.getString(path)?.trimEnd('/'); if (relativePath == "Movies/ScreenRecorder") result += Recording(ContentUris.withAppendedId(collection, c.getLong(id)), c.getString(c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)), c.getLong(c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)), c.getLong(c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE))) } }; return result }
+    private fun formatDuration(seconds: Long) = String.format(Locale.US, "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
+}

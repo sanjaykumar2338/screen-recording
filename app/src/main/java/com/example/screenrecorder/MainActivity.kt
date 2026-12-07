@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -63,13 +64,21 @@ class MainActivity : ComponentActivity() {
     }
     private val micLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted || !pendingMic) requestCapture() }
 
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); registerReceiver(stateReceiver, IntentFilter(ScreenRecorderService.ACTION_STATE), RECEIVER_NOT_EXPORTED); setContent { RecorderApp() } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); registerReceiver(stateReceiver, IntentFilter(ScreenRecorderService.ACTION_STATE), RECEIVER_NOT_EXPORTED); setContent { AppShell() } }
     override fun onResume() { super.onResume(); if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) { waitingForOverlayPermission = false; requestCapture() } }
     override fun onDestroy() { unregisterReceiver(stateReceiver); super.onDestroy() }
 
     private fun requestCapture() { if (!Settings.canDrawOverlays(this)) { waitingForOverlayPermission = true; startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))); return }; val manager = getSystemService(MediaProjectionManager::class.java); captureLauncher.launch(manager.createScreenCaptureIntent()) }
     private fun beginRecording(quality: Int, microphone: Boolean) { pendingQuality = quality; pendingMic = microphone; if (microphone && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) micLauncher.launch(Manifest.permission.RECORD_AUDIO) else requestCapture() }
     private fun stopRecording() { startService(Intent(this, ScreenRecorderService::class.java).setAction(ScreenRecorderService.ACTION_STOP)) }
+
+    @Composable private fun AppShell() {
+        var tab by remember { mutableIntStateOf(0) }
+        var appearance by remember { mutableStateOf("Dark") }
+        val dark = appearance == "Dark" || (appearance == "System" && isSystemInDarkTheme())
+        val colors = if (dark) darkColorScheme(background = Color(0xFF151515), surface = Color(0xFF202020), surfaceVariant = Color(0xFF262626), primary = Color(0xFFA7D1E8), error = Color(0xFFFF5148), onBackground = Color(0xFFEEEEEE), onSurface = Color(0xFFEEEEEE), onSurfaceVariant = Color(0xFF9DA3A6)) else lightColorScheme(primary = Color(0xFF456B7D), secondary = Color(0xFF5D6970), error = Color(0xFFB3261E))
+        MaterialTheme(colorScheme = colors) { Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface) { NavigationBarItem(tab == 0, { tab = 0 }, icon = { Text("⌂") }, label = { Text("Home") }); NavigationBarItem(tab == 1, { tab = 1 }, icon = { Text("▣") }, label = { Text("Recordings") }); NavigationBarItem(tab == 2, { tab = 2 }, icon = { Text("⚙") }, label = { Text("Settings") }) } }) { padding -> Box(Modifier.padding(padding).fillMaxSize()) { when (tab) { 0 -> ModernRecordScreen(); 1 -> ModernRecordingsScreen(); else -> ModernSettingsScreen(appearance) { appearance = it } } } } }
+    }
 
     @Composable private fun RecorderApp() {
         var tab by remember { mutableIntStateOf(0) }
@@ -112,6 +121,15 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun ModernRecordingRow(item: Recording) { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text(item.name, maxLines = 1, style = MaterialTheme.typography.titleMedium); Text("${formatDuration(item.duration / 1000)}  ·  ${formatSize(item.size)}", color = MaterialTheme.colorScheme.onSurfaceVariant); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) { TextButton({ startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }) { Text("Play") }; TextButton({ download(item) }) { Text("Download") }; TextButton({ share(item.uri) }) { Text("Share") }; TextButton({ contentResolver.delete(item.uri, null, null) }) { Text("Delete") } } } }
+    }
+
+    @Composable private fun ModernSettingsScreen(appearance: String, onAppearanceChange: (String) -> Unit) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Text("Settings", style = MaterialTheme.typography.headlineSmall); Text("Personalize your recorder", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(24.dp))
+            Text("Appearance", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(8.dp)); Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text("Choose how Screen Recorder looks", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("System", "Light", "Dark").forEach { mode -> FilterChip(selected = appearance == mode, onClick = { onAppearanceChange(mode) }, label = { Text(mode) }) } } } }
+            Spacer(Modifier.height(20.dp)); Text("Recording", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(8.dp)); Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text("Videos are saved automatically", style = MaterialTheme.typography.bodyLarge); Spacer(Modifier.height(4.dp)); Text("Movies/ScreenRecorder", color = MaterialTheme.colorScheme.onSurfaceVariant); HorizontalDivider(Modifier.padding(vertical = 14.dp)); Text("Use the floating control to stop without opening the recorder over your capture.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) { Column(Modifier.padding(16.dp)) { Text("Privacy first", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer); Spacer(Modifier.height(4.dp)); Text("Recordings stay on this device. No account or internet connection is required.", color = MaterialTheme.colorScheme.onErrorContainer) } }
+        }
     }
 
     private fun formatSize(bytes: Long): String = if (bytes < 1024 * 1024) "${maxOf(1, bytes / 1024)} KB" else "${bytes / 1024 / 1024} MB"

@@ -48,6 +48,35 @@ private object ExternalLinks {
     val HELP_FEEDBACK: String? = null
 }
 
+private enum class OfflineInfoPage { PRIVACY, TERMS, HELP }
+
+private object OfflineContent {
+    const val PRIVACY_EFFECTIVE_DATE = "Effective date: December 7, 2026"
+    val PRIVACY = listOf(
+        "EasyTechInfo develops Easy Screen Recorder. This privacy policy describes how the app handles information while you use it.",
+        "Screen capture and microphone permissions" to "To record your screen, Android requires you to approve a MediaProjection screen-capture prompt each time recording starts. The optional microphone feature requires Android’s RECORD_AUDIO permission. The app uses the microphone only when you enable it for a recording.",
+        "Local storage" to "Completed recordings are saved as MP4 files in the device’s Movies/ScreenRecorder folder through Android MediaStore. The app does not upload recordings to EasyTechInfo or operate a recording backend. You can delete videos from the app; deletion removes the selected MediaStore item from the device.",
+        "Collection and sharing" to "The app does not require an account and does not collect analytics, advertising identifiers, contacts, location, or recordings. Recordings are shared only when you explicitly use Android’s Share action. External destinations you open, including the official website, may have their own privacy practices.",
+        "Your consent" to "Recording begins only after you approve Android’s screen-capture consent prompt and the app starts the recorder. Stop recording from the app or its floating control at any time.",
+        "Privacy contact" to "No privacy contact address is configured in this build. For general information, visit the official EasyTechInfo website."
+    )
+    val TERMS = listOf(
+        "Easy Screen Recorder is provided by EasyTechInfo as a free utility for creating screen recordings on your Android device.",
+        "Acceptable use" to "Use the app lawfully and only on devices and content for which you have permission. You must respect other people’s privacy, copyright, confidentiality, and any recording-consent requirements that apply where you are.",
+        "Protected content and Android limitations" to "Some apps, media, secure windows, protected content, or DRM-protected material may be unavailable or appear blank because of Android and content-owner restrictions. The app cannot bypass those protections. Audio capture and microphone behavior are also subject to Android permissions and device support.",
+        "Availability and responsibility" to "The app is provided on an as-available basis. Device manufacturers, Android versions, storage availability, permissions, and other software may affect recording. To the extent permitted by law, EasyTechInfo is not liable for lost, incomplete, or unavailable recordings or indirect losses arising from use of the app.",
+        "Free recording and saving" to "Recording and saving videos in the app are free. Normal device, storage, network, or third-party service charges remain the user’s responsibility."
+    )
+    val HELP = listOf(
+        "Start a recording" to "Open Home, choose 720p or 1080p and optionally enable Microphone, then tap Start recording. Approve the Android screen-capture prompt. The three-second countdown gives you time to leave the app.",
+        "Stop a recording" to "Tap Stop recording in the app or use Stop from the floating half-moon control or the recording notification. The completed MP4 then appears in Recordings.",
+        "Find your videos" to "Videos are saved locally under Movies/ScreenRecorder and are listed in the Recordings tab after saving.",
+        "Download, share, and delete" to "Use Download to copy a video to Download/ScreenRecorder, Share to send it through Android’s share sheet, or Delete to remove it from MediaStore. Check that the destination app accepts MP4 files.",
+        "Troubleshooting" to "If recording does not start, approve screen-capture consent and the overlay permission. If microphone audio is missing, enable Microphone and grant RECORD_AUDIO. If a video is not visible immediately, wait for MediaStore indexing and refresh the Recordings tab. Low storage, protected content, or device restrictions can also prevent a complete recording.",
+        "More help" to "For the latest EasyTechInfo information, visit https://easytechinfo.net. No support email address is configured in this build."
+    )
+}
+
 class MainActivity : ComponentActivity() {
     private var pendingMic = false
     private var pendingQuality = 720
@@ -94,6 +123,7 @@ class MainActivity : ComponentActivity() {
     @Composable private fun AppShellBranded() {
         var tab by remember { mutableIntStateOf(0) }
         var showAbout by remember { mutableStateOf(false) }
+        var infoPage by remember { mutableStateOf<OfflineInfoPage?>(null) }
         var appearance by remember { mutableStateOf("Dark") }
         val dark = appearance == "Dark" || (appearance == "System" && isSystemInDarkTheme())
         val colors = if (dark) darkColorScheme(background = Color(0xFF151515), surface = Color(0xFF202020), surfaceVariant = Color(0xFF262626), primary = Color(0xFFA7D1E8), onPrimary = Color(0xFF151515), error = Color(0xFFFF5148), onBackground = Color(0xFFEEEEEE), onSurface = Color(0xFFEEEEEE), onSurfaceVariant = Color(0xFF9DA3A6)) else lightColorScheme(primary = Color(0xFF456B7D), secondary = Color(0xFF5D6970), error = Color(0xFFB3261E))
@@ -104,7 +134,7 @@ class MainActivity : ComponentActivity() {
                 NavigationBarItem(tab == 2, { tab = 2 }, icon = { Text("⚙") }, label = { Text("Settings") })
             } }) { padding ->
                 Box(Modifier.padding(if (showAbout) PaddingValues(0.dp) else padding).fillMaxSize()) {
-                    when { showAbout -> AboutAppScreen { showAbout = false }; tab == 0 -> ModernRecordScreen(); tab == 1 -> ModernRecordingsScreen(); else -> ModernSettingsScreen(appearance, { appearance = it }, { showAbout = true }) }
+                    when { infoPage != null -> OfflineInfoScreen(infoPage!!, { infoPage = null }); showAbout -> AboutAppScreenNative({ showAbout = false }) { infoPage = it }; tab == 0 -> ModernRecordScreen(); tab == 1 -> ModernRecordingsScreen(); else -> ModernSettingsScreen(appearance, { appearance = it }, { showAbout = true }) }
                 }
             }
         }
@@ -165,7 +195,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Composable private fun AboutAppScreen(onBack: () -> Unit) {
+    @Composable private fun AboutAppScreenNative(onBack: () -> Unit, onOpenPage: (OfflineInfoPage) -> Unit) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = onBack) { Text("‹  Back") }; Text("About App", style = MaterialTheme.typography.titleLarge) }
+            Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth()) { Column {
+                AboutRow("✓", "Privacy Policy") { onOpenPage(OfflineInfoPage.PRIVACY) }
+                AboutRow("▤", "Terms of Use") { onOpenPage(OfflineInfoPage.TERMS) }
+                AboutRow("✉", "Help & Feedback") { onOpenPage(OfflineInfoPage.HELP) }
+            } }
+        }
+    }
+
+    @Composable private fun OfflineInfoScreen(page: OfflineInfoPage, onBack: () -> Unit) {
+        val title = when (page) { OfflineInfoPage.PRIVACY -> "Privacy Policy"; OfflineInfoPage.TERMS -> "Terms of Use"; OfflineInfoPage.HELP -> "Help & Feedback" }
+        val content = when (page) { OfflineInfoPage.PRIVACY -> OfflineContent.PRIVACY; OfflineInfoPage.TERMS -> OfflineContent.TERMS; OfflineInfoPage.HELP -> OfflineContent.HELP }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = onBack) { Text("‹  Back") }; Text(title, style = MaterialTheme.typography.titleLarge) }
+            Spacer(Modifier.height(16.dp)); Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp)) {
+                if (page == OfflineInfoPage.PRIVACY) { Text(OfflineContent.PRIVACY_EFFECTIVE_DATE, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge); Spacer(Modifier.height(16.dp)) }
+                content.forEach { item -> if (item is Pair<*, *>) { Text(item.first.toString(), style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp)); Text(item.second.toString(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge); Spacer(Modifier.height(18.dp)) } else { Text(item.toString(), style = MaterialTheme.typography.bodyLarge); Spacer(Modifier.height(18.dp)) } }
+            } }
+            if (page == OfflineInfoPage.HELP) { Spacer(Modifier.height(16.dp)); TextButton(onClick = { openExternalUrl(ExternalLinks.WEBSITE) }) { Text("Open easytechinfo.net") } }
+        }
+    }
+
+    @Composable private fun AboutAppScreen(onBack: () -> Unit, onOpenPage: (OfflineInfoPage) -> Unit) {
         val version = remember { runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0" }
         var licensesVisible by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {

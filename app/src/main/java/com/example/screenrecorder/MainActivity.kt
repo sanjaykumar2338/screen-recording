@@ -18,6 +18,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -30,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -37,6 +40,13 @@ import androidx.lifecycle.lifecycleScope
 import java.util.Locale
 
 data class Recording(val uri: Uri, val name: String, val duration: Long, val size: Long)
+
+private object ExternalLinks {
+    const val WEBSITE = "https://easytechinfo.net"
+    val PRIVACY_POLICY: String? = null
+    val TERMS_OF_USE: String? = null
+    val HELP_FEEDBACK: String? = null
+}
 
 class MainActivity : ComponentActivity() {
     private var pendingMic = false
@@ -64,7 +74,7 @@ class MainActivity : ComponentActivity() {
     }
     private val micLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted || !pendingMic) requestCapture() }
 
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); registerReceiver(stateReceiver, IntentFilter(ScreenRecorderService.ACTION_STATE), RECEIVER_NOT_EXPORTED); setContent { AppShell() } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); registerReceiver(stateReceiver, IntentFilter(ScreenRecorderService.ACTION_STATE), RECEIVER_NOT_EXPORTED); setContent { AppShellBranded() } }
     override fun onResume() { super.onResume(); if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) { waitingForOverlayPermission = false; requestCapture() } }
     override fun onDestroy() { unregisterReceiver(stateReceiver); super.onDestroy() }
 
@@ -74,10 +84,30 @@ class MainActivity : ComponentActivity() {
 
     @Composable private fun AppShell() {
         var tab by remember { mutableIntStateOf(0) }
+        var showAbout by remember { mutableStateOf(false) }
         var appearance by remember { mutableStateOf("Dark") }
         val dark = appearance == "Dark" || (appearance == "System" && isSystemInDarkTheme())
         val colors = if (dark) darkColorScheme(background = Color(0xFF151515), surface = Color(0xFF202020), surfaceVariant = Color(0xFF262626), primary = Color(0xFFA7D1E8), onPrimary = Color(0xFF151515), error = Color(0xFFFF5148), onBackground = Color(0xFFEEEEEE), onSurface = Color(0xFFEEEEEE), onSurfaceVariant = Color(0xFF9DA3A6)) else lightColorScheme(primary = Color(0xFF456B7D), secondary = Color(0xFF5D6970), error = Color(0xFFB3261E))
         MaterialTheme(colorScheme = colors) { Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface) { NavigationBarItem(tab == 0, { tab = 0 }, icon = { Text("⌂") }, label = { Text("Home") }); NavigationBarItem(tab == 1, { tab = 1 }, icon = { Text("▣") }, label = { Text("Recordings") }); NavigationBarItem(tab == 2, { tab = 2 }, icon = { Text("⚙") }, label = { Text("Settings") }) } }) { padding -> Box(Modifier.padding(padding).fillMaxSize()) { when (tab) { 0 -> ModernRecordScreen(); 1 -> ModernRecordingsScreen(); else -> ModernSettingsScreen(appearance) { appearance = it } } } } }
+    }
+
+    @Composable private fun AppShellBranded() {
+        var tab by remember { mutableIntStateOf(0) }
+        var showAbout by remember { mutableStateOf(false) }
+        var appearance by remember { mutableStateOf("Dark") }
+        val dark = appearance == "Dark" || (appearance == "System" && isSystemInDarkTheme())
+        val colors = if (dark) darkColorScheme(background = Color(0xFF151515), surface = Color(0xFF202020), surfaceVariant = Color(0xFF262626), primary = Color(0xFFA7D1E8), onPrimary = Color(0xFF151515), error = Color(0xFFFF5148), onBackground = Color(0xFFEEEEEE), onSurface = Color(0xFFEEEEEE), onSurfaceVariant = Color(0xFF9DA3A6)) else lightColorScheme(primary = Color(0xFF456B7D), secondary = Color(0xFF5D6970), error = Color(0xFFB3261E))
+        MaterialTheme(colorScheme = colors) {
+            Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = { if (!showAbout) NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                NavigationBarItem(tab == 0, { tab = 0 }, icon = { Text("⌂") }, label = { Text("Home") })
+                NavigationBarItem(tab == 1, { tab = 1 }, icon = { Text("▣") }, label = { Text("Recordings") })
+                NavigationBarItem(tab == 2, { tab = 2 }, icon = { Text("⚙") }, label = { Text("Settings") })
+            } }) { padding ->
+                Box(Modifier.padding(if (showAbout) PaddingValues(0.dp) else padding).fillMaxSize()) {
+                    when { showAbout -> AboutAppScreen { showAbout = false }; tab == 0 -> ModernRecordScreen(); tab == 1 -> ModernRecordingsScreen(); else -> ModernSettingsScreen(appearance, { appearance = it }, { showAbout = true }) }
+                }
+            }
+        }
     }
 
     @Composable private fun RecorderApp() {
@@ -123,13 +153,60 @@ class MainActivity : ComponentActivity() {
     @Composable private fun ModernRecordingRow(item: Recording) { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text(item.name, maxLines = 1, style = MaterialTheme.typography.titleMedium); Text("${formatDuration(item.duration / 1000)}  ·  ${formatSize(item.size)}", color = MaterialTheme.colorScheme.onSurfaceVariant); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) { TextButton({ startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }) { Text("Play") }; TextButton({ download(item) }) { Text("Download") }; TextButton({ share(item.uri) }) { Text("Share") }; TextButton({ contentResolver.delete(item.uri, null, null) }) { Text("Delete") } } } }
     }
 
-    @Composable private fun ModernSettingsScreen(appearance: String, onAppearanceChange: (String) -> Unit) {
+    @Composable private fun ModernSettingsScreen(appearance: String, onAppearanceChange: (String) -> Unit) { ModernSettingsScreen(appearance, onAppearanceChange, {}) }
+
+    @Composable private fun ModernSettingsScreen(appearance: String, onAppearanceChange: (String) -> Unit, onAbout: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             Text("Settings", style = MaterialTheme.typography.headlineSmall); Text("Personalize your recorder", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(24.dp))
             Text("Appearance", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(8.dp)); Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text("Choose how Screen Recorder looks", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("System", "Light", "Dark").forEach { mode -> FilterChip(selected = appearance == mode, onClick = { onAppearanceChange(mode) }, label = { Text(mode) }) } } } }
             Spacer(Modifier.height(20.dp)); Text("Recording", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(8.dp)); Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text("Videos are saved automatically", style = MaterialTheme.typography.bodyLarge); Spacer(Modifier.height(4.dp)); Text("Movies/ScreenRecorder", color = MaterialTheme.colorScheme.onSurfaceVariant); HorizontalDivider(Modifier.padding(vertical = 14.dp)); Text("Use the floating control to stop without opening the recorder over your capture.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) { Column(Modifier.padding(16.dp)) { Text("Privacy first", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer); Spacer(Modifier.height(4.dp)); Text("Recordings stay on this device. No account or internet connection is required.", color = MaterialTheme.colorScheme.onErrorContainer) } }
+            Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth().clickable { onAbout() }) { Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Text("◎", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text("About App", style = MaterialTheme.typography.titleMedium); Text("Easy Screen Recorder · EasyTechInfo", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }; Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleLarge) } }
         }
+    }
+
+    @Composable private fun AboutAppScreen(onBack: () -> Unit) {
+        val version = remember { runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "1.0" }
+        var licensesVisible by remember { mutableStateOf(false) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = onBack) { Text("‹  Back") }; Text("About App", style = MaterialTheme.typography.titleLarge) }
+            Spacer(Modifier.height(22.dp))
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant), shape = MaterialTheme.shapes.large) { Image(painterResource(com.example.screenrecorder.R.drawable.ic_easy_screen_recorder), "Easy Screen Recorder icon", Modifier.size(88.dp).padding(12.dp)) }
+                Spacer(Modifier.height(14.dp)); Text("Easy Screen Recorder", style = MaterialTheme.typography.titleLarge); Text("Version $version", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(8.dp)); Text("Developed by EasyTechInfo", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp)); Text("Made with ❤️ in India", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.height(24.dp)); Card(Modifier.fillMaxWidth()) { Column {
+                AboutRow("◎", "Official Website") { openExternalUrl(ExternalLinks.WEBSITE) }
+                AboutRow("✓", "Privacy Policy") { openExternalUrl(ExternalLinks.PRIVACY_POLICY) }
+                AboutRow("▤", "Terms of Use") { openExternalUrl(ExternalLinks.TERMS_OF_USE) }
+                AboutRow("✉", "Help & Feedback") { openExternalUrl(ExternalLinks.HELP_FEEDBACK) }
+                AboutRow("★", "Rate App") { rateApp() }
+                AboutRow("↗", "Share App") { shareApp() }
+                AboutRow("ⓘ", "Open Source Licenses") { licensesVisible = true }
+            } }
+            Spacer(Modifier.height(28.dp)); Text("© 2026 EasyTechInfo. All rights reserved.", Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center); Spacer(Modifier.height(18.dp))
+        }
+        if (licensesVisible) AlertDialog(onDismissRequest = { licensesVisible = false }, title = { Text("Open Source Licenses") }, text = { Text("Easy Screen Recorder uses AndroidX Core, Activity Compose, Jetpack Compose UI, Material 3 and Lifecycle Runtime Compose. These libraries are distributed under their respective open-source licenses.") }, confirmButton = { TextButton({ licensesVisible = false }) { Text("Close") } })
+    }
+
+    @Composable private fun AboutRow(symbol: String, label: String, onClick: () -> Unit) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 17.dp), verticalAlignment = Alignment.CenterVertically) { Text(symbol, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium, modifier = Modifier.width(28.dp)); Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge); Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleLarge) }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+
+    private fun openExternalUrl(url: String?) {
+        if (url == null) { Toast.makeText(this, "This link is not configured yet.", Toast.LENGTH_SHORT).show(); return }
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.onFailure { Toast.makeText(this, "Unable to open link.", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun rateApp() {
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName"))
+        runCatching { startActivity(market) }.onFailure { openExternalUrl("https://play.google.com/store/apps/details?id=$packageName") }
+    }
+
+    private fun shareApp() {
+        val text = "Try Easy Screen Recorder: https://play.google.com/store/apps/details?id=$packageName"
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share app"))
     }
 
     private fun formatSize(bytes: Long): String = if (bytes < 1024 * 1024) "${maxOf(1, bytes / 1024)} KB" else "${bytes / 1024 / 1024} MB"

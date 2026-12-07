@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.ScreenRecorder" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#A7D1E8</item>
+        <item name="android:windowSplashScreenBackground">#151515</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_easy_screen_recorder</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#151515</item>
+        <item name="android:navigationBarColor">#151515</item>
+    </style>
+</resources>

@@ -26,6 +26,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import androidx.lifecycle.lifecycleScope
 import java.util.Locale
 
@@ -180,8 +182,25 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun ModernRecordingsScreen() {
-        var items by remember { mutableStateOf(loadRecordings()) }; LaunchedEffect(Unit) { while (true) { items = loadRecordings(); delay(1500) } }
-        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Your library", style = MaterialTheme.typography.headlineSmall); Text("Saved in Movies/ScreenRecorder", color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text("${items.size}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }; Spacer(Modifier.height(16.dp)); if (items.isEmpty()) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("No recordings yet", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp)); Text("Start a recording and it will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) } } else LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) { items(items, key = { it.uri }) { item -> ModernRecordingRow(item) } } }
+        var items by remember { mutableStateOf(loadRecordings()) }
+        var visibleCount by remember { mutableIntStateOf(10) }
+        val listState = rememberLazyListState()
+        LaunchedEffect(Unit) { while (true) { items = loadRecordings(); delay(1500) } }
+        LaunchedEffect(items.size) { visibleCount = minOf(10, items.size) }
+        LaunchedEffect(listState, items.size) {
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { lastIndex ->
+                if (lastIndex >= visibleCount - 2 && visibleCount < items.size) visibleCount = minOf(visibleCount + 10, items.size)
+            }
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Your library", style = MaterialTheme.typography.headlineSmall); Text("Saved in Movies/ScreenRecorder", color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text("${items.size}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }
+            Spacer(Modifier.height(16.dp))
+            if (items.isEmpty()) {
+                Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("No recordings yet", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp)); Text("Start a recording and it will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+            } else {
+                LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 12.dp)) { items(items.take(visibleCount), key = { it.uri }) { item -> ModernRecordingRow(item) } }
+            }
+        }
     }
 
     @Composable private fun ModernRecordingRow(item: Recording) {
@@ -197,21 +216,23 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(4.dp))
                 Text("${formatDuration(item.duration / 1000)}  ·  ${formatSize(item.size)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LibraryAction(LibraryIcon.PLAY, "Play") { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                    LibraryAction(LibraryIcon.DOWNLOAD, "Download") { download(item) }
-                    LibraryAction(LibraryIcon.SHARE, "Share") { share(item.uri) }
-                    LibraryAction(LibraryIcon.DELETE, "Delete") { contentResolver.delete(item.uri, null, null) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LibraryAction(LibraryIcon.PLAY, "Play", Modifier.weight(1f)) { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                    LibraryAction(LibraryIcon.DOWNLOAD, "Download", Modifier.weight(1f)) { download(item) }
+                    LibraryAction(LibraryIcon.SHARE, "Share", Modifier.weight(1f)) { share(item.uri) }
+                    LibraryAction(LibraryIcon.DELETE, "Delete", Modifier.weight(1f)) { contentResolver.delete(item.uri, null, null) }
                 }
             }
         }
     }
 
-    @Composable private fun LibraryAction(icon: LibraryIcon, label: String, onClick: () -> Unit) {
-        OutlinedButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
-            LibraryGlyph(icon)
-            Spacer(Modifier.width(5.dp))
-            Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+    @Composable private fun LibraryAction(icon: LibraryIcon, label: String, modifier: Modifier, onClick: () -> Unit) {
+        OutlinedButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp), modifier = modifier) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                LibraryGlyph(icon)
+                Spacer(Modifier.height(2.dp))
+                Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 

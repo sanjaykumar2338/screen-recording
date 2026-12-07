@@ -61,7 +61,7 @@ class ScreenRecorderService : Service() {
             val manager = getSystemService(MediaProjectionManager::class.java)
             projection = manager.getMediaProjection(resultCode, data)
             projection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
-            val name = "Screen_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())}.mp4"
+            val name = "Recording_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())}.mp4"
             tempFile = File(cacheDir, name)
             recorder = MediaRecorder().apply {
                 if (microphone) setAudioSource(MediaRecorder.AudioSource.MIC)

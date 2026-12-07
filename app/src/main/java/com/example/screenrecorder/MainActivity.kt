@@ -84,11 +84,13 @@ private object OfflineContent {
 }
 
 class MainActivity : ComponentActivity() {
+    companion object { const val EXTRA_OPEN_RECORDINGS = "openRecordings" }
     private var pendingMic = false
     private var pendingQuality = 720
     private var waitingForOverlayPermission = false
     private var countdown by mutableIntStateOf(0)
     private var running by mutableStateOf(false)
+    private var tabRequest by mutableIntStateOf(0)
     private var startedAt by mutableLongStateOf(0L)
     private val stateReceiver = object : BroadcastReceiver() { override fun onReceive(c: Context?, i: Intent?) { running = i?.getBooleanExtra(ScreenRecorderService.EXTRA_RUNNING, false) == true; startedAt = i?.getLongExtra(ScreenRecorderService.EXTRA_STARTED_AT, 0L) ?: 0L } }
 
@@ -109,7 +111,8 @@ class MainActivity : ComponentActivity() {
     }
     private val micLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted || !pendingMic) requestCapture() }
 
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); registerReceiver(stateReceiver, IntentFilter(ScreenRecorderService.ACTION_STATE), RECEIVER_NOT_EXPORTED); setContent { AppShellBranded() } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); tabRequest = if (intent.getBooleanExtra(EXTRA_OPEN_RECORDINGS, false)) 1 else 0; registerReceiver(stateReceiver, IntentFilter(ScreenRecorderService.ACTION_STATE), RECEIVER_NOT_EXPORTED); setContent { AppShellBranded() } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); if (intent.getBooleanExtra(EXTRA_OPEN_RECORDINGS, false)) tabRequest = 1 }
     override fun onResume() { super.onResume(); if (waitingForOverlayPermission && Settings.canDrawOverlays(this)) { waitingForOverlayPermission = false; requestCapture() } }
     override fun onDestroy() { unregisterReceiver(stateReceiver); super.onDestroy() }
 
@@ -127,7 +130,8 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable private fun AppShellBranded() {
-        var tab by remember { mutableIntStateOf(0) }
+        var tab by remember { mutableIntStateOf(tabRequest) }
+        LaunchedEffect(tabRequest) { tab = tabRequest }
         var showAbout by remember { mutableStateOf(false) }
         var infoPage by remember { mutableStateOf<OfflineInfoPage?>(null) }
         var appearance by remember { mutableStateOf("Dark") }

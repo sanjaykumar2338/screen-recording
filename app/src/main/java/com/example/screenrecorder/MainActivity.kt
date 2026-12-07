@@ -64,7 +64,7 @@ private object OfflineContent {
         "Local storage" to "Completed recordings are saved as MP4 files in the device’s Movies/ScreenRecorder folder through Android MediaStore. The app does not upload recordings to EasyTechInfo or operate a recording backend. You can delete videos from the app; deletion removes the selected MediaStore item from the device.",
         "Collection and sharing" to "The app does not require an account and does not collect analytics, advertising identifiers, contacts, location, or recordings. Recordings are shared only when you explicitly use Android’s Share action. External destinations you open, including the official website, may have their own privacy practices.",
         "Your consent" to "Recording begins only after you approve Android’s screen-capture consent prompt and the app starts the recorder. Stop recording from the app or its floating control at any time.",
-        "Privacy contact" to "No privacy contact address is configured in this build. For general information, visit the official EasyTechInfo website."
+        "Privacy contact" to "No privacy contact address is configured in this build. For general information, visit https://easytechinfo.net."
     )
     val TERMS = listOf(
         "Easy Screen Recorder is provided by EasyTechInfo as a free utility for creating screen recordings on your Android device.",
@@ -262,7 +262,7 @@ class MainActivity : ComponentActivity() {
             Text("Appearance", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(8.dp)); Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text("Choose how Screen Recorder looks", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(12.dp)); Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("System", "Light", "Dark").forEach { mode -> FilterChip(selected = appearance == mode, onClick = { onAppearanceChange(mode) }, label = { Text(mode) }) } } } }
             Spacer(Modifier.height(20.dp)); Text("Recording", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(8.dp)); Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text("Videos are saved automatically", style = MaterialTheme.typography.bodyLarge); Spacer(Modifier.height(4.dp)); Text("Movies/ScreenRecorder", color = MaterialTheme.colorScheme.onSurfaceVariant); HorizontalDivider(Modifier.padding(vertical = 14.dp)); Text("Use the floating control to stop without opening the recorder over your capture.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) { Column(Modifier.padding(16.dp)) { Text("Privacy first", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer); Spacer(Modifier.height(4.dp)); Text("Recordings stay on this device. No account or internet connection is required.", color = MaterialTheme.colorScheme.onErrorContainer) } }
-            Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth().clickable { onAbout() }) { Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Text("◎", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text("About App", style = MaterialTheme.typography.titleMedium); Text("Easy Screen Recorder · EasyTechInfo", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }; Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleLarge) } }
+            Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth().clickable { onAbout() }) { Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) { Text("◎", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { Text("About App", style = MaterialTheme.typography.titleMedium); Text("easytechinfo.net", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }; Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleLarge) } }
         }
     }
 
@@ -270,6 +270,7 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { TextButton(onClick = onBack) { Text("‹  Back") }; Text("About App", style = MaterialTheme.typography.titleLarge) }
             Spacer(Modifier.height(20.dp)); Card(Modifier.fillMaxWidth()) { Column {
+                AboutRow("◎", "easytechinfo.net") { openExternalUrl(ExternalLinks.WEBSITE) }
                 AboutRow("✓", "Privacy Policy") { onOpenPage(OfflineInfoPage.PRIVACY) }
                 AboutRow("▤", "Terms of Use") { onOpenPage(OfflineInfoPage.TERMS) }
                 AboutRow("✉", "Help & Feedback") { onOpenPage(OfflineInfoPage.HELP) }
@@ -301,7 +302,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(14.dp)); Text("Easy Screen Recorder", style = MaterialTheme.typography.titleLarge); Text("Version $version", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(8.dp)); Text("Developed by EasyTechInfo", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp)); Text("Made with ❤️ in India", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.height(24.dp)); Card(Modifier.fillMaxWidth()) { Column {
-                AboutRow("◎", "Official Website") { openExternalUrl(ExternalLinks.WEBSITE) }
+                AboutRow("◎", "easytechinfo.net") { openExternalUrl(ExternalLinks.WEBSITE) }
                 AboutRow("✓", "Privacy Policy") { openExternalUrl(ExternalLinks.PRIVACY_POLICY) }
                 AboutRow("▤", "Terms of Use") { openExternalUrl(ExternalLinks.TERMS_OF_USE) }
                 AboutRow("✉", "Help & Feedback") { openExternalUrl(ExternalLinks.HELP_FEEDBACK) }

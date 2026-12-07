@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -33,6 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -180,7 +184,49 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Your library", style = MaterialTheme.typography.headlineSmall); Text("Saved in Movies/ScreenRecorder", color = MaterialTheme.colorScheme.onSurfaceVariant) }; Text("${items.size}", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary) }; Spacer(Modifier.height(16.dp)); if (items.isEmpty()) Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text("No recordings yet", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(6.dp)); Text("Start a recording and it will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant) } } else LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) { items(items, key = { it.uri }) { item -> ModernRecordingRow(item) } } }
     }
 
-    @Composable private fun ModernRecordingRow(item: Recording) { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) { Text(item.name, maxLines = 1, style = MaterialTheme.typography.titleMedium); Text("${formatDuration(item.duration / 1000)}  ·  ${formatSize(item.size)}", color = MaterialTheme.colorScheme.onSurfaceVariant); Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) { TextButton({ startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }) { Text("Play") }; TextButton({ download(item) }) { Text("Download") }; TextButton({ share(item.uri) }) { Text("Share") }; TextButton({ contentResolver.delete(item.uri, null, null) }) { Text("Delete") } } } }
+    @Composable private fun ModernRecordingRow(item: Recording) {
+        ModernRecordingRowWithIcons(item)
+    }
+
+    private enum class LibraryIcon { PLAY, DOWNLOAD, SHARE, DELETE }
+
+    @Composable private fun ModernRecordingRowWithIcons(item: Recording) {
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text(item.name, maxLines = 1, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text("${formatDuration(item.duration / 1000)}  ·  ${formatSize(item.size)}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LibraryAction(LibraryIcon.PLAY, "Play") { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(item.uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                    LibraryAction(LibraryIcon.DOWNLOAD, "Download") { download(item) }
+                    LibraryAction(LibraryIcon.SHARE, "Share") { share(item.uri) }
+                    LibraryAction(LibraryIcon.DELETE, "Delete") { contentResolver.delete(item.uri, null, null) }
+                }
+            }
+        }
+    }
+
+    @Composable private fun LibraryAction(icon: LibraryIcon, label: String, onClick: () -> Unit) {
+        OutlinedButton(onClick = onClick, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+            LibraryGlyph(icon)
+            Spacer(Modifier.width(5.dp))
+            Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+
+    @Composable private fun LibraryGlyph(icon: LibraryIcon) {
+        val color = if (icon == LibraryIcon.DELETE) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        Canvas(Modifier.size(18.dp)) {
+            val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+            fun p(x: Float, y: Float) = androidx.compose.ui.geometry.Offset(x.dp.toPx(), y.dp.toPx())
+            when (icon) {
+                LibraryIcon.PLAY -> drawPath(Path().apply { moveTo(5.dp.toPx(), 3.dp.toPx()); lineTo(14.dp.toPx(), 9.dp.toPx()); lineTo(5.dp.toPx(), 15.dp.toPx()); close() }, color, style = stroke)
+                LibraryIcon.DOWNLOAD -> { drawLine(color, p(9f, 2f), p(9f, 11f), stroke.width, StrokeCap.Round); drawLine(color, p(5f, 8f), p(9f, 12f), stroke.width, StrokeCap.Round); drawLine(color, p(13f, 8f), p(9f, 12f), stroke.width, StrokeCap.Round); drawLine(color, p(4f, 16f), p(14f, 16f), stroke.width, StrokeCap.Round) }
+                LibraryIcon.SHARE -> { drawLine(color, p(6f, 9f), p(12f, 5f), stroke.width, StrokeCap.Round); drawLine(color, p(6f, 10f), p(12f, 14f), stroke.width, StrokeCap.Round); drawCircle(color, 2.dp.toPx(), p(4f, 10f), style = stroke); drawCircle(color, 2.dp.toPx(), p(14f, 4f), style = stroke); drawCircle(color, 2.dp.toPx(), p(14f, 15f), style = stroke) }
+                LibraryIcon.DELETE -> { drawRoundRect(color, topLeft = p(4f, 5f), size = androidx.compose.ui.geometry.Size(10.dp.toPx(), 11.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()), style = stroke); drawLine(color, p(3f, 4f), p(15f, 4f), stroke.width, StrokeCap.Round); drawLine(color, p(7f, 2f), p(11f, 2f), stroke.width, StrokeCap.Round) }
+            }
+        }
     }
 
     @Composable private fun ModernSettingsScreen(appearance: String, onAppearanceChange: (String) -> Unit) { ModernSettingsScreen(appearance, onAppearanceChange, {}) }

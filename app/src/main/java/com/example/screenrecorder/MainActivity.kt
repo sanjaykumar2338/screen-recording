@@ -332,7 +332,15 @@ class MainActivity : ComponentActivity() {
 
     private fun formatSize(bytes: Long): String = if (bytes < 1024 * 1024) "${maxOf(1, bytes / 1024)} KB" else "${bytes / 1024 / 1024} MB"
 
-    private fun share(uri: Uri) { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share recording")) }
+    private fun share(uri: Uri) {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri("Easy Screen Recorder video", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(shareIntent, "Share recording"))
+    }
     private fun download(item: Recording) { Thread { try { val values = android.content.ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, item.name); put(MediaStore.Downloads.MIME_TYPE, "video/mp4"); put(MediaStore.Downloads.RELATIVE_PATH, "Download/ScreenRecorder"); put(MediaStore.Downloads.IS_PENDING, 1) }; val uri = contentResolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values) ?: error("Could not create download"); contentResolver.openInputStream(item.uri).use { input -> contentResolver.openOutputStream(uri).use { output -> requireNotNull(input); requireNotNull(output); input.copyTo(output) } }; contentResolver.update(uri, android.content.ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null); runOnUiThread { Toast.makeText(this, "Video downloaded successfully\nSaved in Download/ScreenRecorder", Toast.LENGTH_LONG).show() } } catch (_: Exception) { runOnUiThread { Toast.makeText(this, "Could not download video\nPlease try again", Toast.LENGTH_LONG).show() } } }.start() }
     private fun captureSize(quality: Int): Pair<Int, Int> {
         val metrics = DisplayMetrics()
